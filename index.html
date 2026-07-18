@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>単語カード</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500&family=Noto+Serif+JP:wght@400;700&family=Syne:wght@400;600;700;800&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ TOKENS ━━━━━━━━━━━━━━━━━━━━━━━━ */
+:root{
+  --bg:#0e0e12; --s1:#16161c; --s2:#1e1e26; --s3:#26262f;
+  --ink:#f0eef8; --ink2:#b8b4d0; --ink3:#6a6680;
+  --ac:#c084fc; --ac2:#a855f7; --ac-dim:rgba(192,132,252,.12); --ac-bd:rgba(192,132,252,.28);
+  --green:#4ade80; --green-s:rgba(74,222,128,.12);
+  --red:#f87171;  --red-s:rgba(248,113,113,.12);
+  --gold:#fbbf24;
+  --bd:rgba(240,238,248,.08); --bd2:rgba(240,238,248,.14);
+  --sh:0 8px 40px rgba(0,0,0,.5);
+  --r:18px;
+  --jp:'Noto Sans JP',sans-serif;
+  --serif:'Noto Serif JP',serif;
+  --ui:'Syne',sans-serif;
+}
+
+body{background:var(--bg);min-height:100vh;font-family:var(--ui);color:var(--ink);display:flex;flex-direction:column;align-items:center}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ TOPBAR ━━━━━━━━━━━━━━━━━━━━━━━━ */
+.topbar{
+  width:100%;padding:1rem 1.4rem;display:flex;align-items:center;
+  justify-content:space-between;border-bottom:1px solid var(--bd);
+  position:sticky;top:0;background:rgba(14,14,18,.92);
+  backdrop-filter:blur(14px);z-index:100;gap:8px;
+}
+.logo{font-family:var(--serif);font-size:17px;font-weight:700;white-space:nowrap}
+.logo span{color:var(--ac)}
+.deck-label{font-size:11px;color:var(--ink3);letter-spacing:.06em;text-transform:uppercase;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:center;padding:0 8px}
+.tbbtns{display:flex;gap:6px;flex-shrink:0}
+.tbtn{
+  background:var(--s2);border:1px solid var(--bd2);color:var(--ink2);
+  border-radius:10px;padding:6px 11px;font-family:var(--ui);font-size:11px;
+  font-weight:600;cursor:pointer;transition:all .15s;letter-spacing:.04em;
+  display:flex;align-items:center;gap:4px;white-space:nowrap;
+}
+.tbtn:hover{background:var(--s3);color:var(--ink)}
+.tbtn.pri{background:var(--ac-dim);border-color:var(--ac-bd);color:var(--ac)}
+.tbtn.pri:hover{background:rgba(192,132,252,.22)}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ VIEWS ━━━━━━━━━━━━━━━━━━━━━━━━ */
+.view{display:none;width:100%;max-width:560px;padding:1.8rem 1rem 5rem;flex-direction:column;align-items:center}
+.view.on{display:flex}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ STUDY ━━━━━━━━━━━━━━━━━━━━━━━━ */
+.prog-wrap{width:100%;margin-bottom:1.4rem}
+.prog-info{display:flex;justify-content:space-between;margin-bottom:7px}
+.cnum{font-size:12px;color:var(--ink3);letter-spacing:.04em}
+.score{display:flex;gap:10px;font-size:12px}
+.score .ok{color:var(--green);font-weight:700}
+.score .bad{color:var(--red);font-weight:700}
+.prog-bar{height:3px;background:var(--bd2);border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--ac2),var(--gold));border-radius:3px;transition:width .4s ease}
+
+.deck-wrap{width:100%;perspective:1200px;margin-bottom:1.4rem}
+.card{
+  position:relative;width:100%;height:290px;
+  transform-style:preserve-3d;
+  transition:transform .5s cubic-bezier(.4,0,.2,1);cursor:pointer;
+}
+.card.flip{transform:rotateY(180deg)}
+
+.face{
+  position:absolute;inset:0;background:var(--s1);
+  border-radius:var(--r);border:1px solid var(--bd2);
+  box-shadow:var(--sh);backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:center;padding:1.8rem;user-select:none;overflow:hidden;
+}
+.face::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at 25% 20%,rgba(192,132,252,.06) 0%,transparent 65%);
+  pointer-events:none;
+}
+.face-back{transform:rotateY(180deg)}
+
+.flabel{position:absolute;top:13px;left:16px;font-size:9px;font-weight:700;
+  letter-spacing:.15em;text-transform:uppercase;color:var(--ink3)}
+.fhint{position:absolute;bottom:13px;font-size:10px;color:var(--ink3);opacity:.45;letter-spacing:.05em}
+
+/* score badge na carta */
+.card-score-badge{
+  position:absolute;top:12px;right:14px;
+  font-size:10px;font-weight:700;letter-spacing:.04em;
+  padding:3px 9px;border-radius:20px;
+  background:var(--s2);border:1px solid var(--bd2);color:var(--ink3);
+}
+.card-score-badge.great{background:var(--green-s);border-color:rgba(74,222,128,.3);color:var(--green)}
+.card-score-badge.ok{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.3);color:var(--gold)}
+.card-score-badge.bad{background:var(--red-s);border-color:rgba(248,113,113,.3);color:var(--red)}
+
+.front-word{
+  font-family:var(--serif);font-size:clamp(38px,9vw,58px);
+  font-weight:700;color:var(--ink);line-height:1;text-align:center;
+}
+.reading-area{display:flex;flex-direction:column;align-items:center;margin-top:14px}
+.rbtn{
+  background:var(--ac-dim);border:1px solid var(--ac-bd);color:var(--ac);
+  font-family:var(--ui);font-size:11px;font-weight:700;padding:5px 14px;
+  border-radius:20px;cursor:pointer;letter-spacing:.06em;
+  -webkit-user-select:none;user-select:none;transition:background .15s;
+}
+.rbtn:hover{background:rgba(192,132,252,.22)}
+.rpop{
+  display:none;margin-top:7px;font-family:var(--jp);font-size:18px;
+  color:var(--ac);letter-spacing:.06em;animation:popIn .12s ease;
+}
+.rpop.on{display:block}
+.rhold{font-size:9px;color:var(--ink3);margin-top:3px;opacity:.5}
+
+.back-reading{font-family:var(--jp);font-size:15px;color:var(--ac);
+  margin-bottom:6px;letter-spacing:.06em;text-align:center}
+.back-kanji{font-family:var(--serif);font-size:clamp(28px,6vw,44px);
+  font-weight:700;color:var(--ink);text-align:center;line-height:1.1}
+.back-pt{font-size:16px;font-weight:600;color:var(--ink2);text-align:center;margin-top:6px}
+
+/* histórico individual */
+.word-history{
+  position:absolute;bottom:13px;display:flex;gap:3px;align-items:center;
+}
+.hist-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--bd2);
+}
+.hist-dot.g{background:var(--green)}
+.hist-dot.r{background:var(--red)}
+
+/* controles */
+.controls{width:100%;display:flex;flex-direction:column;gap:10px}
+.flip-btn{
+  width:100%;padding:14px;background:var(--ac2);color:white;
+  border:none;border-radius:14px;font-family:var(--ui);font-size:14px;
+  font-weight:700;cursor:pointer;letter-spacing:.04em;
+  transition:background .15s,transform .1s;
+  -webkit-user-select:none;user-select:none;
+}
+.flip-btn:hover{background:var(--ac)}
+.flip-btn:active{transform:scale(.98)}
+.flip-btn.holding{background:#7c3aed}
+.flip-btn .hlbl{display:none;font-size:11px;opacity:.8;font-weight:400;margin-top:2px}
+.flip-btn.holding .hlbl{display:block}
+
+.ans-btns{display:none;grid-template-columns:1fr 1fr;gap:8px}
+.ans-btns.on{display:grid}
+.btn-ok{padding:13px;background:var(--green-s);color:var(--green);
+  border:1px solid rgba(74,222,128,.25);border-radius:14px;
+  font-family:var(--ui);font-size:14px;font-weight:700;cursor:pointer;transition:background .15s}
+.btn-ok:hover{background:rgba(74,222,128,.2)}
+.btn-bad{padding:13px;background:var(--red-s);color:var(--red);
+  border:1px solid rgba(248,113,113,.25);border-radius:14px;
+  font-family:var(--ui);font-size:14px;font-weight:700;cursor:pointer;transition:background .15s}
+.btn-bad:hover{background:rgba(248,113,113,.2)}
+
+.mode-row{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}
+.mbtn{
+  font-size:11px;color:var(--ink3);background:transparent;
+  border:1px solid var(--bd);border-radius:20px;padding:5px 13px;
+  cursor:pointer;font-family:var(--ui);transition:all .15s;font-weight:600;
+}
+.mbtn.on{background:var(--ac-dim);color:var(--ac);border-color:var(--ac-bd)}
+.mode-row-label{font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);text-align:center}
+
+/* tela de fim */
+.done{display:none;flex-direction:column;align-items:center;text-align:center;gap:14px}
+.done.on{display:flex}
+.done-kanji{font-family:var(--serif);font-size:64px;font-weight:700;color:var(--ac);line-height:1}
+.done-title{font-size:20px;font-weight:700}
+.done-sub{font-size:13px;color:var(--ink3)}
+.done-stats{display:flex;gap:20px;background:var(--s1);border:1px solid var(--bd2);border-radius:14px;padding:14px 24px}
+.dst{text-align:center}
+.dst .n{font-size:26px;font-weight:700}
+.dst .l{font-size:11px;color:var(--ink3);margin-top:2px}
+.dst.ok .n{color:var(--green)}
+.dst.bad .n{color:var(--red)}
+.rbtn2{padding:11px 28px;background:var(--ac2);color:white;border:none;border-radius:14px;
+  font-family:var(--ui);font-size:14px;font-weight:700;cursor:pointer;transition:background .15s}
+.rbtn2:hover{background:var(--ac)}
+.rbtn3{padding:9px 20px;background:transparent;color:var(--red);border:1px solid rgba(248,113,113,.3);
+  border-radius:14px;font-family:var(--ui);font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+.rbtn3:hover{background:var(--red-s)}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ STATS VIEW ━━━━━━━━━━━━━━━━━━━━━━━━ */
+.stats-grid{width:100%;display:flex;flex-direction:column;gap:8px;margin-top:0.5rem}
+.stat-row{
+  background:var(--s1);border:1px solid var(--bd2);border-radius:14px;
+  padding:12px 16px;display:flex;align-items:center;gap:12px;
+}
+.stat-word{font-family:var(--serif);font-size:22px;font-weight:700;color:var(--ink);min-width:60px}
+.stat-reading{font-family:var(--jp);font-size:12px;color:var(--ink3);margin-top:1px}
+.stat-pt{font-size:13px;color:var(--ink2);flex:1;font-weight:600}
+.stat-bar-wrap{width:80px;flex-shrink:0}
+.stat-pct{font-size:11px;font-weight:700;text-align:right;margin-bottom:3px}
+.stat-bar{height:4px;background:var(--bd2);border-radius:4px;overflow:hidden}
+.stat-bar-fill{height:100%;border-radius:4px;transition:width .4s ease}
+.stat-count{font-size:10px;color:var(--ink3);text-align:right;margin-top:2px}
+.stat-dots{display:flex;gap:2px;margin-top:3px;flex-wrap:wrap;max-width:80px}
+.sdot{width:6px;height:6px;border-radius:50%}
+.sdot.g{background:var(--green)}
+.sdot.r{background:var(--red)}
+.sdot.e{background:var(--bd2)}
+
+.section-title{
+  font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink3);margin-bottom:.3rem;width:100%;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ EDIT VIEW ━━━━━━━━━━━━━━━━━━━━━━━━ */
+.edit-section{width:100%;margin-bottom:1.5rem}
+.edit-section h3{font-size:13px;font-weight:700;color:var(--ink2);
+  letter-spacing:.06em;text-transform:uppercase;margin-bottom:.8rem}
+
+.deck-name-row{display:flex;gap:8px;width:100%}
+.inp{
+  background:var(--s2);border:1px solid var(--bd2);color:var(--ink);
+  border-radius:10px;padding:9px 13px;font-family:var(--jp);font-size:14px;
+  width:100%;outline:none;transition:border-color .15s;
+}
+.inp:focus{border-color:var(--ac-bd)}
+.inp::placeholder{color:var(--ink3)}
+
+.word-list{width:100%;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.word-row{
+  display:grid;grid-template-columns:1fr 1fr 1fr auto;
+  gap:6px;align-items:center;
+  background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:8px 10px;
+}
+.word-row .inp{background:transparent;border:none;padding:4px 6px;font-size:13px}
+.word-row .inp:focus{border-bottom:1px solid var(--ac-bd)}
+.del-btn{
+  background:transparent;border:none;color:var(--ink3);cursor:pointer;
+  font-size:16px;padding:4px 6px;border-radius:6px;transition:all .15s;line-height:1;
+}
+.del-btn:hover{color:var(--red);background:var(--red-s)}
+.col-headers{
+  display:grid;grid-template-columns:1fr 1fr 1fr auto;
+  gap:6px;padding:0 10px;margin-bottom:2px;
+}
+.col-headers span{font-size:10px;color:var(--ink3);font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+
+.add-btn{
+  width:100%;padding:10px;background:var(--s2);border:1px dashed var(--bd2);
+  color:var(--ink3);border-radius:12px;font-family:var(--ui);font-size:13px;
+  font-weight:600;cursor:pointer;transition:all .15s;letter-spacing:.04em;
+}
+.add-btn:hover{border-color:var(--ac-bd);color:var(--ac);background:var(--ac-dim)}
+
+.save-btn{
+  width:100%;padding:13px;background:var(--ac2);color:white;border:none;
+  border-radius:14px;font-family:var(--ui);font-size:14px;font-weight:700;
+  cursor:pointer;transition:background .15s;letter-spacing:.04em;
+}
+.save-btn:hover{background:var(--ac)}
+
+.reset-link{
+  margin-top:10px;font-size:12px;color:var(--ink3);cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;
+  background:none;border:none;font-family:var(--ui);
+}
+.reset-link:hover{color:var(--red)}
+
+.import-area{
+  width:100%;background:var(--s2);border:1px solid var(--bd2);
+  border-radius:12px;padding:10px 13px;font-family:var(--jp);
+  font-size:12px;color:var(--ink);outline:none;resize:vertical;
+  min-height:80px;transition:border-color .15s;
+}
+.import-area:focus{border-color:var(--ac-bd)}
+.import-hint{font-size:11px;color:var(--ink3);margin-top:5px;line-height:1.6}
+.import-btn{
+  margin-top:8px;padding:8px 16px;background:var(--s3);border:1px solid var(--bd2);
+  color:var(--ink2);border-radius:10px;font-family:var(--ui);font-size:12px;
+  font-weight:600;cursor:pointer;transition:all .15s;letter-spacing:.04em;
+}
+.import-btn:hover{background:var(--ac-dim);color:var(--ac);border-color:var(--ac-bd)}
+
+@keyframes popIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━ MOBILE ━━━━━━━━━━━━━━━━━━━━━━━━ */
+@media(max-width:600px){
+  /* topbar compacta: some logo e label, fica só os botões */
+  .topbar{ padding:.7rem 1rem; }
+  .logo{ font-size:14px; }
+  .deck-label{ font-size:10px; max-width:100px; }
+  .tbtn{ padding:7px 10px; font-size:10px; }
+
+  /* view sem padding excessivo */
+  .view{ padding:1.2rem .8rem 7rem; }
+
+  /* carta maior verticalmente */
+  .card{ height:260px; }
+  .front-word{ font-size:clamp(36px,12vw,56px); }
+
+  /* botões de resposta maiores (mais fácil tocar) */
+  .btn-ok,.btn-bad{ padding:16px; font-size:16px; }
+  .flip-btn{ padding:17px; font-size:15px; }
+
+  /* grupos de modo em coluna mais compacta */
+  .mode-row{ gap:5px; }
+  .mbtn{ padding:7px 11px; font-size:11px; }
+
+  /* stats: esconde barra e mostra só dots */
+  .stat-bar{ display:none; }
+
+  /* edit: grid de 3 colunas vira coluna única em telas muito pequenas */
+  .word-row{ grid-template-columns:1fr 1fr auto; gap:4px; }
+  .word-row .f-pt{ display:none; }  /* esconde PT no grid compacto — tem placeholder */
+  .col-headers span:nth-child(3){ display:none; }
+
+  /* nav inferior fixo no mobile */
+  .bottom-nav{
+    display:flex !important;
+    position:fixed;bottom:0;left:0;right:0;
+    background:rgba(14,14,18,.96);
+    border-top:1px solid var(--bd2);
+    backdrop-filter:blur(14px);
+    padding:.6rem .8rem calc(.6rem + env(safe-area-inset-bottom));
+    gap:4px; z-index:200; justify-content:space-around;
+  }
+  .bottom-nav .bnav-btn{
+    flex:1;display:flex;flex-direction:column;align-items:center;
+    gap:3px;background:transparent;border:none;color:var(--ink3);
+    font-family:var(--ui);font-size:9px;font-weight:700;
+    letter-spacing:.06em;text-transform:uppercase;cursor:pointer;
+    padding:6px 4px;border-radius:10px;transition:all .15s;
+  }
+  .bottom-nav .bnav-btn .bicon{ font-size:20px;line-height:1; }
+  .bottom-nav .bnav-btn.on{ color:var(--ac);background:var(--ac-dim); }
+
+  /* esconde topbar nav buttons no mobile (usa bottom nav) */
+  .tbbtns{ display:none; }
+}
+
+/* bottom nav escondido no desktop */
+.bottom-nav{ display:none; }
+
+.toast{
+  position:fixed;bottom:2rem;left:50%;transform:translateX(-50%) translateY(10px);
+  background:var(--s3);border:1px solid var(--bd2);color:var(--ink);
+  padding:10px 20px;border-radius:12px;font-size:13px;font-weight:600;
+  opacity:0;transition:all .3s;pointer-events:none;z-index:999;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.empty-state{
+  width:100%;text-align:center;padding:3rem 1rem;color:var(--ink3);
+  font-size:14px;line-height:2;
+}
+.empty-state .big{font-family:var(--serif);font-size:48px;color:var(--s3);display:block;margin-bottom:.5rem}
+</style>
+</head>
+<body>
+
+<!-- ── TOPBAR ── -->
+<div class="topbar">
+  <div class="logo">単語<span>カード</span></div>
+  <div class="deck-label" id="topDeckLabel">—</div>
+  <div class="tbbtns">
+    <button class="tbtn pri" onclick="goView('study')" id="btnStudy">🃏 Estudar</button>
+    <button class="tbtn" onclick="goView('stats')" id="btnStats">📊 Progresso</button>
+    <button class="tbtn" onclick="goView('edit')" id="btnEdit">✏️ Editar</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- ━━━━━━━━━━━━━━━━━━ VIEW: STUDY ━━━━━━━━━━━━━━━━━━ -->
+<div class="view on" id="viewStudy">
+
+  <div class="prog-wrap">
+    <div class="prog-info">
+      <span class="cnum" id="cnum">1 / —</span>
+      <span class="score"><span class="ok" id="sOk">✓ 0</span><span class="bad" id="sBad">✗ 0</span></span>
+    </div>
+    <div class="prog-bar"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+  </div>
+
+  <div class="deck-wrap">
+    <div class="card" id="card">
+      <div class="face face-front">
+        <span class="flabel" id="fLabel">JAPONÊS → PORTUGUÊS</span>
+        <span class="card-score-badge" id="scoreBadge">—</span>
+        <div class="front-word" id="frontWord"></div>
+        <div class="reading-area">
+          <button class="rbtn" id="rBtn"
+            onmousedown="showR()" onmouseup="hideR()" onmouseleave="hideR()"
+            ontouchstart="showR(event)" ontouchend="hideR()">👁 leitura</button>
+          <div class="rpop" id="rPop"></div>
+          <div class="rhold">segure para ver</div>
+        </div>
+        <span class="fhint">toque para virar</span>
+      </div>
+      <div class="face face-back">
+        <span class="flabel">RESPOSTA</span>
+        <div class="back-reading" id="bReading"></div>
+        <div class="back-kanji" id="bKanji"></div>
+        <div class="back-pt" id="bPt"></div>
+        <div class="word-history" id="wordHist"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" id="controls">
+    <button class="flip-btn" id="flipBtn"
+      onmousedown="holdFlip()" onmouseup="releaseFlip()" onmouseleave="releaseFlip()"
+      ontouchstart="holdFlip(event)" ontouchend="releaseFlip()"
+      onclick="doFlip()">
+      <div>↩ FLIP</div>
+      <div class="hlbl">mostrando leitura…</div>
+    </button>
+    <div class="ans-btns" id="ansBtns">
+      <button class="btn-bad" onclick="answer(false)">✗ Errei</button>
+      <button class="btn-ok"  onclick="answer(true)">✓ Sabia!</button>
+    </div>
+  </div>
+
+  <div class="done" id="doneScreen">
+    <div class="done-kanji">終</div>
+    <div class="done-title">Rodada concluída!</div>
+    <div class="done-sub" id="doneSub"></div>
+    <div class="done-stats">
+      <div class="dst ok"><div class="n" id="dOk">0</div><div class="l">Sabia</div></div>
+      <div class="dst bad"><div class="n" id="dBad">0</div><div class="l">Errei</div></div>
+    </div>
+    <button class="rbtn2" onclick="restartDeck(false)">↺ Recomeçar tudo</button>
+    <button class="rbtn3" id="btnWrong" onclick="restartDeck(true)">Praticar só os erros</button>
+  </div>
+
+  <!-- mode-row SEMPRE visível, fora dos elementos ocultados -->
+  <div style="width:100%;display:flex;flex-direction:column;gap:7px;margin-top:1rem">
+
+    <div class="mode-row-label">Direção</div>
+    <div class="mode-row">
+      <button class="mbtn on" id="mJp" onclick="setDisplayMode('jp')">JP → PT</button>
+      <button class="mbtn"    id="mPt" onclick="setDisplayMode('pt')">PT → JP</button>
+      <button class="mbtn"    id="mRa" onclick="setDisplayMode('random')">Aleatório</button>
+    </div>
+
+    <div class="mode-row-label" style="margin-top:4px">Frente da carta</div>
+    <div class="mode-row">
+      <button class="mbtn on" id="cKanji"   onclick="setCardMode('kanji')">漢字 kanji</button>
+      <button class="mbtn"    id="cReading"  onclick="setCardMode('reading')">よみ só leitura</button>
+    </div>
+
+    <div class="mode-row-label" style="margin-top:4px">Seleção de cartas</div>
+    <div class="mode-row">
+      <button class="mbtn on" id="fSrs"   onclick="setFilter('srs')">🧠 SRS</button>
+      <button class="mbtn"    id="fAll"   onclick="setFilter('all')">Todas</button>
+      <button class="mbtn"    id="fWorst" onclick="setFilter('worst')">🔴 Piores</button>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ━━━━━━━━━━━━━━━━━━ VIEW: STATS ━━━━━━━━━━━━━━━━━━ -->
+<div class="view" id="viewStats">
+  <div class="section-title">Progresso por palavra</div>
+  <div class="stats-grid" id="statsGrid"></div>
+</div>
+
+<!-- ━━━━━━━━━━━━━━━━━━ VIEW: EDIT ━━━━━━━━━━━━━━━━━━ -->
+<div class="view" id="viewEdit">
+
+  <div class="edit-section">
+    <h3>Nome do deck</h3>
+    <input class="inp" id="deckNameInp" placeholder="ex.: Marugoto Topic 5" maxlength="60">
+  </div>
+
+  <div class="edit-section">
+    <h3>Palavras</h3>
+    <div class="col-headers">
+      <span>漢字 / palavra</span><span>よみ leitura</span><span>Significado PT</span><span></span>
+    </div>
+    <div class="word-list" id="wordList"></div>
+    <button class="add-btn" onclick="addRow()">＋ Adicionar palavra</button>
+  </div>
+
+  <div class="edit-section">
+    <h3>Importar (texto rápido)</h3>
+    <textarea class="import-area" id="importTxt"
+      placeholder="動画　どうが　vídeo&#10;接続　せつぞく　conexão&#10;手書き　てがき　escrita à mão"></textarea>
+    <div class="import-hint">Uma palavra por linha · separar com <b>espaço largo　</b> (teclado japonês), <b>|</b> ou <b>tab</b><br>
+    Ordem: kanji　leitura　significado em português</div>
+    <button class="import-btn" onclick="doImport()">↩ Importar linhas acima</button>
+  </div>
+
+  <button class="save-btn" onclick="saveDeck()">💾 Salvar e estudar</button>
+  <button class="reset-link" onclick="resetScores()">Zerar progresso desta lista</button>
+  <button class="reset-link" onclick="goView('study')" style="color:var(--ink3);margin-top:4px">← Voltar sem salvar</button>
+
+</div>
+
+<!-- bottom nav — só aparece no mobile via CSS -->
+<nav class="bottom-nav" id="bottomNav">
+  <button class="bnav-btn on" id="bnavStudy" onclick="goView('study')">
+    <span class="bicon">🃏</span>Estudar
+  </button>
+  <button class="bnav-btn" id="bnavStats" onclick="goView('stats')">
+    <span class="bicon">📊</span>Progresso
+  </button>
+  <button class="bnav-btn" id="bnavEdit" onclick="goView('edit')">
+    <span class="bicon">✏️</span>Editar
+  </button>
+</nav>
+
+<script>
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   DECK PADRÃO — edite só este bloco para trocar o vocabulário
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const DEFAULT_DECK = {
+  name: "機能の言葉",
+  words: [
+    { kanji:"機能",   reading:"きのう",       pt:"função / funcionalidade" },
+    { kanji:"文字",   reading:"もじ",         pt:"caractere / letra / texto" },
+    { kanji:"音声",   reading:"おんせい",     pt:"voz / áudio / som" },
+    { kanji:"動画",   reading:"どうが",       pt:"vídeo" },
+    { kanji:"手書き", reading:"てがき",       pt:"escrita à mão / manuscrito" },
+    { kanji:"入力",   reading:"にゅうりょく", pt:"entrada de dados / digitar" },
+    { kanji:"多言語", reading:"たげんご",     pt:"multilíngue / múltiplos idiomas" },
+    { kanji:"対応",   reading:"たいおう",     pt:"suporte / compatibilidade" },
+    { kanji:"接続",   reading:"せつぞく",     pt:"conexão / conectar" },
+  ]
+};
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+const STORAGE_KEY = 'tango_deck_v1';
+const SCORES_KEY  = 'tango_scores_v2'; // v2 por causa do novo formato SRS
+
+/* ── estado global ── */
+let deck     = [];   // [{kanji, reading, pt}]
+let deckName = '';
+let scores   = {};
+/* scores[key] = {
+     hist: [true,false,...],   // últimas 10 respostas
+     interval: 1,              // próxima revisão daqui a N sessões
+     due: 0,                   // sessão em que deve aparecer
+     session: 0                // sessão atual quando foi respondida
+   }
+*/
+
+let studyDeck  = []; // palavras da sessão atual
+let wrong      = [];
+let cur        = 0;
+let sOk = 0, sBad = 0;
+let flipped    = false;
+let cardMode   = 'kanji'; // 'kanji' | 'reading' | 'pt'
+let displayMode = 'jp';   // 'jp' | 'pt' | 'random'
+let studyFilter = 'srs';  // 'srs' | 'worst' | 'all'
+let holdT = null, holdActive = false;
+let globalSession = 0;    // contador de sessões (incrementa a cada startStudy)
+
+/* ━━━━━━━━━━━━━━━━━━━━━ INIT ━━━━━━━━━━━━━━━━━━━━━ */
+function init() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try { const d = JSON.parse(saved); deck = d.words||[]; deckName = d.name||''; }
+    catch(e) { loadDefault(); }
+  } else { loadDefault(); }
+
+  const sc = localStorage.getItem(SCORES_KEY);
+  if (sc) { try { scores = JSON.parse(sc); } catch(e) { scores = {}; } }
+
+  // recupera sessão global
+  globalSession = parseInt(localStorage.getItem('tango_session')||'0');
+
+  document.getElementById('deckNameInp').value = deckName;
+  document.getElementById('topDeckLabel').textContent = deckName || '—';
+  document.getElementById('btnStudy').classList.add('pri');
+  buildEditRows();
+  startStudy();
+}
+
+function loadDefault() {
+  deck = DEFAULT_DECK.words.map(w => ({...w}));
+  deckName = DEFAULT_DECK.name;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━ SRS ━━━━━━━━━━━━━━━━━━━━━ */
+const MAX_HIST     = 10;
+const WORST_THRESH = 59; // abaixo disso = "pior carta"
+
+function wordKey(w) { return w.kanji + '§' + w.reading; }
+
+function getScoreData(w) {
+  return scores[wordKey(w)] || { hist:[], interval:1, due:0, session:-1 };
+}
+
+function getPct(w) {
+  const h = getScoreData(w).hist;
+  if (!h.length) return null;
+  return Math.round(h.filter(Boolean).length / h.length * 100);
+}
+
+/* Peso SRS: quanto maior, mais urgente aparecer */
+function srsWeight(w) {
+  const d = getScoreData(w);
+  if (!d.hist.length) return 1000; // nunca vista → máxima prioridade
+  const overdue = globalSession - d.due; // positivo = atrasada, negativo = adiantada
+  return overdue + 1;
+}
+
+/* Gera deck ponderado para SRS: repete palavras proporcionalmente ao peso */
+function buildSrsDeck(words) {
+  const result = [];
+  words.forEach(w => {
+    const weight = Math.max(1, Math.min(5, Math.ceil(srsWeight(w))));
+    for (let i = 0; i < weight; i++) result.push(w);
+  });
+  // Remove duplicatas mantendo pelo menos uma de cada
+  const seen = new Set();
+  const unique = [];
+  const extras = [];
+  result.forEach(w => {
+    const k = wordKey(w);
+    if (!seen.has(k)) { seen.add(k); unique.push(w); }
+    else extras.push(w);
+  });
+  return shuffle([...unique, ...extras]);
+}
+
+/* Deck de piores cartas */
+function buildWorstDeck(words) {
+  const worst = words.filter(w => {
+    const pct = getPct(w);
+    return pct === null || pct <= WORST_THRESH;
+  });
+  return worst.length ? shuffle(worst) : shuffle(words);
+}
+
+function recordAnswer(w, ok) {
+  const k = wordKey(w);
+  if (!scores[k]) scores[k] = { hist:[], interval:1, due:0, session:globalSession };
+
+  scores[k].hist.push(ok);
+  if (scores[k].hist.length > MAX_HIST) scores[k].hist = scores[k].hist.slice(-MAX_HIST);
+
+  if (ok) {
+    scores[k].interval = Math.min(scores[k].interval * 2, 16);
+  } else {
+    scores[k].interval = 1;
+  }
+  scores[k].due     = globalSession + scores[k].interval;
+  scores[k].session = globalSession;
+
+  saveScores();
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━ STUDY ━━━━━━━━━━━━━━━━━━━━━ */
+function shuffle(a) {
+  const b = [...a];
+  for (let i = b.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [b[i],b[j]] = [b[j],b[i]];
+  }
+  return b;
+}
+
+function startStudy() {
+  if (!deck.length) { showEmpty(); return; }
+
+  globalSession++;
+  localStorage.setItem('tango_session', globalSession);
+
+  if (studyFilter === 'worst') {
+    studyDeck = buildWorstDeck(deck);
+  } else if (studyFilter === 'srs') {
+    studyDeck = buildSrsDeck(deck);
+  } else {
+    studyDeck = shuffle(deck);
+  }
+
+  wrong = []; cur = 0; sOk = 0; sBad = 0; flipped = false;
+  resetStudyUI();
+  renderCard();
+}
+
+function resetStudyUI() {
+  document.getElementById('doneScreen').classList.remove('on');
+  document.getElementById('card').style.display   = '';
+  document.getElementById('controls').style.display = '';
+}
+
+function showEmpty() {
+  resetStudyUI();
+  document.getElementById('frontWord').textContent = '空';
+  document.getElementById('fLabel').textContent    = 'DECK VAZIO';
+  document.getElementById('scoreBadge').textContent = '—';
+  document.getElementById('scoreBadge').className  = 'card-score-badge';
+  document.getElementById('cnum').textContent      = '0 / 0';
+}
+
+function renderCard() {
+  const w = studyDeck[cur];
+
+  // ── 1. Limpa o verso ANTES de remover flip ──
+  // (evita flash do conteúdo novo durante a animação de retorno)
+  document.getElementById('bReading').textContent = '';
+  document.getElementById('bKanji').textContent   = '';
+  document.getElementById('bPt').textContent      = '';
+  document.getElementById('wordHist').innerHTML   = '';
+
+  // ── 2. Reseta UI da carta ──
+  document.getElementById('card').classList.remove('flip');
+  flipped = false;
+  document.getElementById('ansBtns').classList.remove('on');
+  document.getElementById('flipBtn').style.display = '';
+  document.getElementById('flipBtn').classList.remove('holding');
+  document.getElementById('rPop').classList.remove('on');
+
+  // ── 3. Decide modo de exibição desta carta ──
+  const dm = displayMode === 'random' ? (Math.random()<.5?'jp':'pt') : displayMode;
+
+  // ── 4. Atualiza a FRENTE imediatamente ──
+  const fw = document.getElementById('frontWord');
+  fw.style.cssText = '';
+  if (dm === 'pt') {
+    document.getElementById('fLabel').textContent  = 'PORTUGUÊS → JAPONÊS';
+    fw.style.fontSize = 'clamp(16px,3.5vw,22px)';
+    fw.textContent = w.pt;
+    document.getElementById('rBtn').style.display  = 'none';
+    document.querySelector('.rhold').style.display = 'none';
+  } else if (cardMode === 'reading') {
+    document.getElementById('fLabel').textContent  = 'よみ → PORTUGUÊS';
+    fw.style.fontSize = 'clamp(28px,7vw,48px)';
+    fw.style.fontFamily = 'var(--jp)';
+    fw.textContent = w.reading;
+    document.getElementById('rBtn').style.display  = 'none';
+    document.querySelector('.rhold').style.display = 'none';
+  } else {
+    document.getElementById('fLabel').textContent  = 'JAPONÊS → PORTUGUÊS';
+    fw.textContent = w.kanji;
+    document.getElementById('rBtn').style.display  = '';
+    document.querySelector('.rhold').style.display = '';
+    document.getElementById('rPop').textContent    = w.reading;
+  }
+
+  // ── 5. Badge e progresso (frente — ok atualizar agora) ──
+  const pct   = getPct(w);
+  const sd    = getScoreData(w);
+  const badge = document.getElementById('scoreBadge');
+  const extra = (sd.hist.length && sd.due > globalSession) ? ' ✓' : '';
+  if (!sd.hist.length) {
+    badge.textContent = 'novo';
+    badge.className   = 'card-score-badge';
+  } else {
+    badge.textContent = pct + '%' + extra;
+    badge.className   = 'card-score-badge ' + (pct>=80?'great':pct>=50?'ok':'bad');
+  }
+  document.getElementById('cnum').textContent     = (cur+1) + ' / ' + studyDeck.length;
+  document.getElementById('progFill').style.width = (cur/studyDeck.length*100) + '%';
+  document.getElementById('sOk').textContent      = '✓ ' + sOk;
+  document.getElementById('sBad').textContent     = '✗ ' + sBad;
+
+  // ── 6. Popula o VERSO apenas após a animação de flip terminar ──
+  // (transition é 500ms — usamos 520ms para garantir)
+  setTimeout(() => {
+    document.getElementById('bReading').textContent = w.reading;
+    document.getElementById('bKanji').textContent   = w.kanji;
+    document.getElementById('bPt').textContent      = w.pt;
+    const hist = document.getElementById('wordHist');
+    getScoreData(w).hist.slice(-10).forEach(v => {
+      const d = document.createElement('div');
+      d.className = 'hist-dot ' + (v?'g':'r');
+      hist.appendChild(d);
+    });
+  }, 520);
+}
+
+function doFlip() {
+  if (holdActive) return;
+  if (!flipped) {
+    document.getElementById('card').classList.add('flip');
+    flipped = true;
+    document.getElementById('ansBtns').classList.add('on');
+    document.getElementById('flipBtn').style.display = 'none';
+  }
+}
+
+function holdFlip() {
+  holdActive = false;
+  holdT = setTimeout(() => {
+    holdActive = true;
+    document.getElementById('flipBtn').classList.add('holding');
+    document.getElementById('rPop').textContent = studyDeck[cur].reading;
+    document.getElementById('rPop').classList.add('on');
+  }, 130);
+}
+function releaseFlip() {
+  clearTimeout(holdT);
+  if (holdActive) {
+    document.getElementById('flipBtn').classList.remove('holding');
+    document.getElementById('rPop').classList.remove('on');
+    holdActive = false;
+  }
+}
+function showR() { document.getElementById('rPop').classList.add('on'); }
+function hideR() { document.getElementById('rPop').classList.remove('on'); }
+
+function answer(ok) {
+  const w = studyDeck[cur];
+  recordAnswer(w, ok);
+  if (ok) { sOk++; } else { sBad++; wrong.push(w); }
+  cur++;
+  if (cur >= studyDeck.length) { showDone(); } else { renderCard(); }
+}
+
+function showDone() {
+  document.getElementById('card').style.display    = 'none';
+  document.getElementById('controls').style.display = 'none';
+  document.getElementById('doneScreen').classList.add('on');
+  document.getElementById('dOk').textContent  = sOk;
+  document.getElementById('dBad').textContent = sBad;
+  const total = studyDeck.length;
+  const pct   = Math.round(sOk / total * 100);
+  document.getElementById('doneSub').textContent = pct + '% de acerto · ' + total + ' cartões';
+  document.getElementById('progFill').style.width  = '100%';
+  document.getElementById('btnWrong').style.display = wrong.length ? '' : 'none';
+}
+
+function restartDeck(onlyWrong) {
+  if (onlyWrong) {
+    // reinicia só com erros, sem SRS
+    if (!wrong.length) return;
+    studyDeck = shuffle(wrong);
+    wrong = []; cur = 0; sOk = 0; sBad = 0; flipped = false;
+    resetStudyUI();
+    renderCard();
+  } else {
+    resetStudyUI();
+    startStudy();
+  }
+}
+
+/* ── seletores de modo ── */
+function setDisplayMode(m) {
+  displayMode = m;
+  ['mJp','mPt','mRa'].forEach(id => document.getElementById(id).classList.remove('on'));
+  const map = { jp:'mJp', pt:'mPt', random:'mRa' };
+  document.getElementById(map[m]).classList.add('on');
+  resetStudyUI();
+  startStudy();
+}
+
+function setCardMode(m) {
+  cardMode = m;
+  ['cKanji','cReading'].forEach(id => document.getElementById(id).classList.remove('on'));
+  document.getElementById(m === 'kanji' ? 'cKanji' : 'cReading').classList.add('on');
+  resetStudyUI();
+  startStudy();
+}
+
+function setFilter(f) {
+  studyFilter = f;
+  ['fSrs','fAll','fWorst'].forEach(id => document.getElementById(id).classList.remove('on'));
+  const map = { srs:'fSrs', all:'fAll', worst:'fWorst' };
+  document.getElementById(map[f]).classList.add('on');
+  resetStudyUI();
+  startStudy();
+}
+
+document.getElementById('card').addEventListener('click', e => {
+  if (!e.target.classList.contains('rbtn')) doFlip();
+});
+
+/* ━━━━━━━━━━━━━━━━━━━━━ STATS ━━━━━━━━━━━━━━━━━━━━━ */
+function renderStats() {
+  const grid = document.getElementById('statsGrid');
+  grid.innerHTML = '';
+  if (!deck.length) {
+    grid.innerHTML = '<div class="empty-state"><span class="big">空</span>Nenhuma palavra ainda.<br>Adicione palavras na aba Editar.</div>';
+    return;
+  }
+  const sorted = [...deck].sort((a,b) => (getPct(a)??50) - (getPct(b)??50));
+  sorted.forEach(w => {
+    const pct   = getPct(w);
+    const sd    = getScoreData(w);
+    const hist  = sd.hist;
+    const total = hist.length;
+    const color = pct===null?'var(--ink3)':pct>=80?'var(--green)':pct>=50?'var(--gold)':'var(--red)';
+    const dueIn = sd.due - globalSession;
+    const dueStr = !total ? '' : dueIn <= 0 ? '· pronta para revisão' : `· revisão em ${dueIn} sess.`;
+
+    const row = document.createElement('div');
+    row.className = 'stat-row';
+    row.innerHTML = `
+      <div>
+        <div class="stat-word">${w.kanji}</div>
+        <div class="stat-reading">${w.reading}</div>
+      </div>
+      <div class="stat-pt">${w.pt}</div>
+      <div class="stat-bar-wrap">
+        <div class="stat-pct" style="color:${color}">${pct!==null?pct+'%':'—'}</div>
+        <div class="stat-bar"><div class="stat-bar-fill" style="width:${pct??0}%;background:${color}"></div></div>
+        <div class="stat-dots">
+          ${hist.slice(-8).map(v=>`<div class="sdot ${v?'g':'r'}"></div>`).join('')}
+          ${Array(Math.max(0,8-hist.length)).fill('<div class="sdot e"></div>').join('')}
+        </div>
+        <div class="stat-count">${total?total+' tentativa'+(total>1?'s':''):'sem dados'} ${dueStr}</div>
+      </div>`;
+    grid.appendChild(row);
+  });
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━ EDIT ━━━━━━━━━━━━━━━━━━━━━ */
+function buildEditRows() {
+  const list = document.getElementById('wordList');
+  list.innerHTML = '';
+  deck.forEach(w => addRow(w));
+}
+
+function addRow(w) {
+  const word = w || { kanji:'', reading:'', pt:'' };
+  const list = document.getElementById('wordList');
+  const row  = document.createElement('div');
+  row.className = 'word-row';
+  row.innerHTML = `
+    <input class="inp f-kanji"   placeholder="動画"   value="${esc(word.kanji)}">
+    <input class="inp f-reading" placeholder="どうが" value="${esc(word.reading)}">
+    <input class="inp f-pt"      placeholder="vídeo"  value="${esc(word.pt)}">
+    <button class="del-btn" onclick="this.parentElement.remove()" title="Remover">✕</button>`;
+  list.appendChild(row);
+  if (!w) row.querySelector('.f-kanji').focus();
+}
+
+function esc(s) { return (s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+function saveDeck() {
+  const name = document.getElementById('deckNameInp').value.trim() || 'Meu deck';
+  const rows = document.querySelectorAll('#wordList .word-row');
+  const words = [];
+  rows.forEach(r => {
+    const k  = r.querySelector('.f-kanji').value.trim();
+    const rd = r.querySelector('.f-reading').value.trim();
+    const pt = r.querySelector('.f-pt').value.trim();
+    if (k||pt) words.push({ kanji:k||pt, reading:rd, pt:pt||k });
+  });
+  if (!words.length) { showToast('⚠️ Adicione pelo menos uma palavra!'); return; }
+  deck = words; deckName = name;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ name, words }));
+  document.getElementById('topDeckLabel').textContent = name;
+  showToast('✓ Deck salvo! (' + words.length + ' palavras)');
+  goView('study');
+  startStudy();
+}
+
+function doImport() {
+  const raw = document.getElementById('importTxt').value.trim();
+  if (!raw) return;
+  let added = 0;
+  raw.split('\n').filter(l=>l.trim()).forEach(line => {
+    const parts = line.split(/\u3000|\||	/).map(s=>s.trim());
+    if (parts[0]) { addRow({ kanji:parts[0]||'', reading:parts[1]||'', pt:parts[2]||'' }); added++; }
+  });
+  document.getElementById('importTxt').value = '';
+  showToast(added ? '↩ '+added+' palavra(s) importada(s)' : '⚠️ Nada importado — verifique o formato');
+}
+
+function resetScores() {
+  if (!confirm('Zerar todo o progresso desta lista?')) return;
+  scores = {}; globalSession = 0;
+  localStorage.setItem('tango_session','0');
+  saveScores();
+  showToast('✓ Progresso zerado');
+}
+
+function saveScores() { localStorage.setItem(SCORES_KEY, JSON.stringify(scores)); }
+
+/* ━━━━━━━━━━━━━━━━━━━━━ NAV ━━━━━━━━━━━━━━━━━━━━━ */
+function goView(v) {
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('on'));
+  document.getElementById('view'+v.charAt(0).toUpperCase()+v.slice(1)).classList.add('on');
+  ['btnStudy','btnStats','btnEdit'].forEach(b => document.getElementById(b).classList.remove('pri'));
+  const map = { study:'btnStudy', stats:'btnStats', edit:'btnEdit' };
+  if (map[v]) document.getElementById(map[v]).classList.add('pri');
+  if (v==='stats') renderStats();
+  if (v==='edit')  buildEditRows();
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━ TOAST ━━━━━━━━━━━━━━━━━━━━━ */
+let toastT;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+init();
+</script>
+</body>
+</html>
