@@ -2,7 +2,15 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0e0e12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="単語カード">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>単語カード</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500&family=Noto+Serif+JP:wght@400;700&family=Syne:wght@400;600;700;800&display=swap');
@@ -284,6 +292,24 @@ body{background:var(--bg);min-height:100vh;font-family:var(--ui);color:var(--ink
 }
 .import-btn:hover{background:var(--ac-dim);color:var(--ac);border-color:var(--ac-bd)}
 
+.backup-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.backup-btn{
+  display:flex;align-items:center;gap:10px;
+  padding:12px 14px;border-radius:12px;cursor:pointer;
+  font-family:var(--ui);text-align:left;border:1px solid var(--bd2);
+  background:var(--s2);transition:all .15s;
+}
+.backup-btn:hover{background:var(--s3)}
+.backup-btn span{font-size:22px;flex-shrink:0}
+.bbtn-title{font-size:12px;font-weight:700;color:var(--ink);letter-spacing:.02em}
+.bbtn-sub{font-size:10px;color:var(--ink3);margin-top:2px;font-weight:400;line-height:1.4}
+.export-btn:hover{background:rgba(74,222,128,.08);border-color:rgba(74,222,128,.25)}
+.import-btn2:hover{background:rgba(192,132,252,.08);border-color:var(--ac-bd)}
+.apkg-btn:hover{background:rgba(251,191,36,.08);border-color:rgba(251,191,36,.3)}
+.apkg-btn-loading{opacity:.55;pointer-events:none;cursor:default}
+.backup-hint{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:2px}
+@media(max-width:600px){.backup-row{grid-template-columns:1fr}}
+
 @keyframes popIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 
@@ -315,8 +341,10 @@ body{background:var(--bg);min-height:100vh;font-family:var(--ui);color:var(--ink
 
   /* edit: grid de 3 colunas vira coluna única em telas muito pequenas */
   .word-row{ grid-template-columns:1fr 1fr auto; gap:4px; }
-  .word-row .f-pt{ display:none; }  /* esconde PT no grid compacto — tem placeholder */
-  .col-headers span:nth-child(3){ display:none; }
+  .word-row .f-pt{ grid-column:1 / 3; grid-row:2; }
+  .word-row .del-btn{ grid-column:3; grid-row:1 / 3; padding:10px; }
+  .word-row .inp{ font-size:16px; } /* <16px faz o iPhone dar zoom ao digitar */
+  .col-headers{ display:none; }
 
   /* nav inferior fixo no mobile */
   .bottom-nav{
@@ -349,7 +377,7 @@ body{background:var(--bg);min-height:100vh;font-family:var(--ui);color:var(--ink
   position:fixed;bottom:2rem;left:50%;transform:translateX(-50%) translateY(10px);
   background:var(--s3);border:1px solid var(--bd2);color:var(--ink);
   padding:10px 20px;border-radius:12px;font-size:13px;font-weight:600;
-  opacity:0;transition:all .3s;pointer-events:none;z-index:999;white-space:nowrap;
+  opacity:0;transition:all .3s;pointer-events:none;z-index:999;width:max-content;max-width:92vw;text-align:center;
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
@@ -496,6 +524,49 @@ body{background:var(--bg);min-height:100vh;font-family:var(--ui);color:var(--ink
     <button class="import-btn" onclick="doImport()">↩ Importar linhas acima</button>
   </div>
 
+  <div class="edit-section">
+    <h3>Backup do progresso</h3>
+    <div class="backup-row">
+      <button class="backup-btn export-btn" onclick="exportBackup()">
+        <span>⬇️</span>
+        <div>
+          <div class="bbtn-title">Salvar backup</div>
+          <div class="bbtn-sub">Baixa um arquivo .json com deck + histórico</div>
+        </div>
+      </button>
+      <button class="backup-btn import-btn2" onclick="triggerImportBackup()">
+        <span>⬆️</span>
+        <div>
+          <div class="bbtn-title">Restaurar backup</div>
+          <div class="bbtn-sub">Carrega um arquivo .json salvo antes</div>
+        </div>
+      </button>
+    </div>
+    <input type="file" id="backupFileInput" accept=".json" style="display:none" onchange="importBackup(event)">
+    <input type="file" id="apkgFileInput" accept=".apkg" style="display:none" onchange="importApkg(event)">
+    <button class="backup-btn apkg-btn" onclick="triggerApkgImport()" style="width:100%;margin-top:8px">
+      <span>📦</span>
+      <div>
+        <div class="bbtn-title" id="apkgBtnTitle">Importar deck do Anki (.apkg)</div>
+        <div class="bbtn-sub">Importa palavras de um arquivo .apkg</div>
+      </div>
+    </button>
+    <div class="backup-hint">O backup JSON inclui palavras e histórico de acertos. O import .apkg importa só as palavras (palavras iguais mantêm o histórico).</div>
+  </div>
+
+  <div class="edit-section" id="installSection">
+    <h3>Instalar no celular</h3>
+    <button class="backup-btn" id="installBtn" onclick="installApp()" style="width:100%;display:none">
+      <span>📲</span>
+      <div>
+        <div class="bbtn-title">Instalar como aplicativo</div>
+        <div class="bbtn-sub">Ícone na tela inicial · funciona sem internet</div>
+      </div>
+    </button>
+    <div class="backup-hint" id="installHint"></div>
+    <div class="backup-hint" id="storageHint" style="margin-top:6px"></div>
+  </div>
+
   <button class="save-btn" onclick="saveDeck()">💾 Salvar e estudar</button>
   <button class="reset-link" onclick="resetScores()">Zerar progresso desta lista</button>
   <button class="reset-link" onclick="goView('study')" style="color:var(--ink3);margin-top:4px">← Voltar sem salvar</button>
@@ -535,6 +606,7 @@ const DEFAULT_DECK = {
 };
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
+const LIBS = { zip:'lib/jszip.min.js', sql:'lib/sql-wasm.js', wasm:'lib/sql-wasm.wasm', zstd:'lib/fzstd.js' };
 const STORAGE_KEY = 'tango_deck_v1';
 const SCORES_KEY  = 'tango_scores_v2'; // v2 por causa do novo formato SRS
 
@@ -559,7 +631,8 @@ let cardMode   = 'kanji'; // 'kanji' | 'reading' | 'pt'
 let displayMode = 'jp';   // 'jp' | 'pt' | 'random'
 let studyFilter = 'srs';  // 'srs' | 'worst' | 'all'
 let holdT = null, holdActive = false;
-let globalSession = 0;    // contador de sessões (incrementa a cada startStudy)
+let renderT = null;       // cancela setTimeout do verso antes de nova carta (evita flash)
+let globalSession = 0;    // contador de sessões (incrementa só em rodadas novas)
 
 /* ━━━━━━━━━━━━━━━━━━━━━ INIT ━━━━━━━━━━━━━━━━━━━━━ */
 function init() {
@@ -603,31 +676,16 @@ function getPct(w) {
   return Math.round(h.filter(Boolean).length / h.length * 100);
 }
 
-/* Peso SRS: quanto maior, mais urgente aparecer */
-function srsWeight(w) {
-  const d = getScoreData(w);
-  if (!d.hist.length) return 1000; // nunca vista → máxima prioridade
-  const overdue = globalSession - d.due; // positivo = atrasada, negativo = adiantada
-  return overdue + 1;
-}
+/* Rodada SRS: cartas vencidas + até NEW_PER_ROUND novas, cada uma uma vez só.
+   Se não houver nada vencido nem novo, adianta as que vencem primeiro. */
+const NEW_PER_ROUND = 20;
+const isNew = w => !getScoreData(w).hist.length;
 
-/* Gera deck ponderado para SRS: repete palavras proporcionalmente ao peso */
 function buildSrsDeck(words) {
-  const result = [];
-  words.forEach(w => {
-    const weight = Math.max(1, Math.min(5, Math.ceil(srsWeight(w))));
-    for (let i = 0; i < weight; i++) result.push(w);
-  });
-  // Remove duplicatas mantendo pelo menos uma de cada
-  const seen = new Set();
-  const unique = [];
-  const extras = [];
-  result.forEach(w => {
-    const k = wordKey(w);
-    if (!seen.has(k)) { seen.add(k); unique.push(w); }
-    else extras.push(w);
-  });
-  return shuffle([...unique, ...extras]);
+  const due   = words.filter(w => !isNew(w) && getScoreData(w).due <= globalSession);
+  const fresh = words.filter(isNew).slice(0, NEW_PER_ROUND);
+  if (due.length || fresh.length) return shuffle([...due, ...fresh]);
+  return shuffle([...words].sort((a,b) => getScoreData(a).due - getScoreData(b).due).slice(0, NEW_PER_ROUND));
 }
 
 /* Deck de piores cartas */
@@ -641,13 +699,15 @@ function buildWorstDeck(words) {
 
 function recordAnswer(w, ok) {
   const k = wordKey(w);
+  // Repetir a carta na mesma rodada não aumenta o intervalo de novo
+  const again = !!scores[k] && scores[k].hist.length > 0 && scores[k].session === globalSession;
   if (!scores[k]) scores[k] = { hist:[], interval:1, due:0, session:globalSession };
 
   scores[k].hist.push(ok);
   if (scores[k].hist.length > MAX_HIST) scores[k].hist = scores[k].hist.slice(-MAX_HIST);
 
   if (ok) {
-    scores[k].interval = Math.min(scores[k].interval * 2, 16);
+    if (!again) scores[k].interval = Math.min(scores[k].interval * 2, 16);
   } else {
     scores[k].interval = 1;
   }
@@ -667,11 +727,16 @@ function shuffle(a) {
   return b;
 }
 
-function startStudy() {
+function startStudy(newSession = true) {
   if (!deck.length) { showEmpty(); return; }
 
-  globalSession++;
-  localStorage.setItem('tango_session', globalSession);
+  // Só incrementa sessão em rodadas genuinamente novas
+  // (mudanças de modo/filtro passam false para não inflar o SRS)
+  // Abrir o app sem responder nada também não conta como rodada
+  if (newSession && Object.values(scores).some(d => d.session === globalSession)) {
+    globalSession++;
+    localStorage.setItem('tango_session', globalSession);
+  }
 
   if (studyFilter === 'worst') {
     studyDeck = buildWorstDeck(deck);
@@ -702,6 +767,8 @@ function showEmpty() {
 }
 
 function renderCard() {
+  // Cancela qualquer timeout pendente do verso (evita race condition entre cartas)
+  if (renderT) { clearTimeout(renderT); renderT = null; }
   const w = studyDeck[cur];
 
   // ── 1. Limpa o verso ANTES de remover flip ──
@@ -764,8 +831,8 @@ function renderCard() {
   document.getElementById('sBad').textContent     = '✗ ' + sBad;
 
   // ── 6. Popula o VERSO apenas após a animação de flip terminar ──
-  // (transition é 500ms — usamos 520ms para garantir)
-  setTimeout(() => {
+  // (transition é 500ms — usamos 520ms para garantir; guardado em renderT para cancelamento)
+  renderT = setTimeout(() => {
     document.getElementById('bReading').textContent = w.reading;
     document.getElementById('bKanji').textContent   = w.kanji;
     document.getElementById('bPt').textContent      = w.pt;
@@ -824,7 +891,8 @@ function showDone() {
   document.getElementById('dBad').textContent = sBad;
   const total = studyDeck.length;
   const pct   = Math.round(sOk / total * 100);
-  document.getElementById('doneSub').textContent = pct + '% de acerto · ' + total + ' cartões';
+  document.getElementById('doneSub').textContent = pct + '% de acerto · ' + total + ' cartões' +
+    (deck.some(isNew) ? ' · ' + deck.filter(isNew).length + ' palavra(s) nova(s) na fila' : '');
   document.getElementById('progFill').style.width  = '100%';
   document.getElementById('btnWrong').style.display = wrong.length ? '' : 'none';
 }
@@ -850,7 +918,7 @@ function setDisplayMode(m) {
   const map = { jp:'mJp', pt:'mPt', random:'mRa' };
   document.getElementById(map[m]).classList.add('on');
   resetStudyUI();
-  startStudy();
+  startStudy(false); // Não nova sessão — só reagrupa as cartas com novo modo
 }
 
 function setCardMode(m) {
@@ -858,7 +926,7 @@ function setCardMode(m) {
   ['cKanji','cReading'].forEach(id => document.getElementById(id).classList.remove('on'));
   document.getElementById(m === 'kanji' ? 'cKanji' : 'cReading').classList.add('on');
   resetStudyUI();
-  startStudy();
+  startStudy(false); // Não nova sessão — só muda frente da carta
 }
 
 function setFilter(f) {
@@ -867,7 +935,7 @@ function setFilter(f) {
   const map = { srs:'fSrs', all:'fAll', worst:'fWorst' };
   document.getElementById(map[f]).classList.add('on');
   resetStudyUI();
-  startStudy();
+  startStudy(false); // Não nova sessão — só filtra quais cartas estudar
 }
 
 document.getElementById('card').addEventListener('click', e => {
@@ -896,10 +964,10 @@ function renderStats() {
     row.className = 'stat-row';
     row.innerHTML = `
       <div>
-        <div class="stat-word">${w.kanji}</div>
-        <div class="stat-reading">${w.reading}</div>
+        <div class="stat-word">${esc(w.kanji)}</div>
+        <div class="stat-reading">${esc(w.reading)}</div>
       </div>
-      <div class="stat-pt">${w.pt}</div>
+      <div class="stat-pt">${esc(w.pt)}</div>
       <div class="stat-bar-wrap">
         <div class="stat-pct" style="color:${color}">${pct!==null?pct+'%':'—'}</div>
         <div class="stat-bar"><div class="stat-bar-fill" style="width:${pct??0}%;background:${color}"></div></div>
@@ -934,7 +1002,7 @@ function addRow(w) {
   if (!w) row.querySelector('.f-kanji').focus();
 }
 
-function esc(s) { return (s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 
 function saveDeck() {
   const name = document.getElementById('deckNameInp').value.trim() || 'Meu deck';
@@ -977,13 +1045,235 @@ function resetScores() {
 
 function saveScores() { localStorage.setItem(SCORES_KEY, JSON.stringify(scores)); }
 
+/* ━━━━━━━━━━━━━━━━━━━━━ BACKUP ━━━━━━━━━━━━━━━━━━━━━ */
+function exportBackup() {
+  const payload = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    deckName,
+    words: deck,
+    scores,
+    session: globalSession,
+  };
+  const json = JSON.stringify(payload, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  const safeName = (deckName || 'deck').replace(/[^a-zA-Z0-9_\u3000-\u9fff\u3040-\u309f\u30a0-\u30ff]/g, '_');
+  a.href     = url;
+  a.download = 'tangocard_' + safeName + '_' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  try { localStorage.setItem('tango_last_backup', String(Date.now())); } catch(e) {}
+  showToast('⬇️ Backup salvo!');
+}
+
+function triggerImportBackup() {
+  document.getElementById('backupFileInput').click();
+}
+
+function importBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.words || !Array.isArray(data.words)) throw new Error('Formato inválido');
+
+      const confirmMsg = data.deckName
+        ? `Restaurar o deck "${data.deckName}" (${data.words.length} palavras)?\n\nIsso vai substituir o deck e o progresso atual.`
+        : `Restaurar backup com ${data.words.length} palavras?\n\nIsso vai substituir o deck e o progresso atual.`;
+
+      if (!confirm(confirmMsg)) {
+        event.target.value = '';
+        return;
+      }
+
+      deck          = data.words;
+      deckName      = data.deckName || 'Deck importado';
+      scores        = data.scores   || {};
+      globalSession = data.session  || 0;
+
+      localStorage.setItem(STORAGE_KEY,     JSON.stringify({ name: deckName, words: deck }));
+      localStorage.setItem(SCORES_KEY,      JSON.stringify(scores));
+      localStorage.setItem('tango_session', String(globalSession));
+
+      document.getElementById('deckNameInp').value        = deckName;
+      document.getElementById('topDeckLabel').textContent = deckName;
+
+      buildEditRows();
+      goView('study');
+      startStudy();
+      showToast('✓ Backup restaurado! (' + deck.length + ' palavras)');
+      event.target.value = '';
+    } catch(err) {
+      showToast('⚠️ Arquivo inválido — verifique se é um backup .json do 単語カード');
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━ IMPORTAR .APKG (ANKI) ━━━━━━━━━━━━━━━━━━━━━ */
+function triggerApkgImport() {
+  document.getElementById('apkgFileInput').click();
+}
+
+/* Carrega script externo on-demand (evita carregamento desnecessário no início) */
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    // Já carregado? não duplica
+    if (document.querySelector('script[data-src="' + src + '"]')) { resolve(); return; }
+    const s = document.createElement('script');
+    s.setAttribute('data-src', src);
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => { s.remove(); reject(new Error('Falha ao carregar: ' + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+/* Remove HTML, áudio e furigana entre colchetes de um campo do Anki.
+   DOMParser não executa nada do conteúdo do deck. */
+function stripHtml(html) {
+  if (!html) return '';
+  const txt = html
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' ')
+    .replace(/\[(sound|anki):[^\]]*\]/gi, '');
+  return (new DOMParser().parseFromString(txt, 'text/html').body.textContent || '')
+    .replace(/[\s\u00a0]+/g, ' ').trim();
+}
+
+const RE_JP   = /[\u3040-\u30ff\u3400-\u9fff々]/;
+const RE_KANA = /^[\u3040-\u30ff\uff66-\uff9f\s・。、―〜~ー()（）\/]+$/;
+
+/* Descobre palavra / leitura / significado pelos campos (separados por \x1f) */
+function parseAnkiFields(rawFields) {
+  const fields = rawFields.split('\x1f').map(stripHtml).filter(Boolean);
+  if (!fields.length) return null;
+  // Palavra = 1º campo em japonês (o deck pode ter o português na frente)
+  let wi = fields.findIndex(f => RE_JP.test(f));
+  if (wi < 0) wi = 0;
+  let kanji = fields[wi], reading = '';
+  // Furigana do Anki: " 漢字[かんじ]"
+  if (/\[[\u3040-\u30ff]+\]/.test(kanji)) {
+    reading = kanji.replace(/ ?[^\s\[\]\u3040-\u30ff]+\[([\u3040-\u30ff]+)\]/g, '$1').replace(/ /g, '');
+    kanji   = kanji.replace(/\[[\u3040-\u30ff]+\]/g, '').replace(/ /g, '');
+  }
+  const rest = fields.filter((f, i) => i !== wi && f !== kanji);
+  if (!reading) reading = rest.find(f => RE_KANA.test(f)) || (RE_KANA.test(kanji) ? kanji : '');
+  // Significado = 1º campo sem japonês que tenha letras; senão, o que sobrar
+  const pt = rest.find(f => !RE_JP.test(f) && /\p{L}/u.test(f)) || rest.find(f => f !== reading) || '';
+  return { kanji, reading, pt };
+}
+
+async function importApkg(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const btn = document.querySelector('.apkg-btn');
+  const btnTitle = document.getElementById('apkgBtnTitle');
+  btn.classList.add('apkg-btn-loading');
+  btnTitle.textContent = 'Carregando…';
+
+  try {
+    showToast('⏳ Lendo arquivo…');
+    if (!window.JSZip)     await loadScript(LIBS.zip);
+    if (!window.initSqlJs) await loadScript(LIBS.sql);
+    const ab = await file.arrayBuffer();
+    const zip = await JSZip.loadAsync(ab);
+
+    // Formato novo: anki21b (SQLite comprimido em zstd). Vem primeiro porque, nesse caso,
+    // o collection.anki2 do pacote é só um aviso de "atualize o Anki".
+    const newFile = zip.file('collection.anki21b');
+    const dbFile  = newFile || zip.file('collection.anki21') || zip.file('collection.anki2');
+    if (!dbFile) { showToast('⚠️ Arquivo .apkg inválido ou corrompido'); return; }
+
+    let dbData = await dbFile.async('uint8array');
+    if (newFile) {
+      if (!window.fzstd) await loadScript(LIBS.zstd);
+      dbData = fzstd.decompress(dbData);
+    }
+    const SQL = await initSqlJs({ locateFile: () => LIBS.wasm });
+
+    const db = new SQL.Database(dbData);
+    const result = db.exec('SELECT flds FROM notes');
+    db.close();
+
+    const rows = result[0]?.values || [];
+    if (!rows.length) {
+      showToast('⚠️ Nenhuma nota encontrada no arquivo');
+      return;
+    }
+
+    const words = rows
+      .map(r => parseAnkiFields(r[0]))
+      .filter(w => w && w.kanji && w.pt);
+
+    const skipped = rows.length - words.length;
+
+    if (!words.length) {
+      showToast('⚠️ Não foi possível extrair palavras');
+      return;
+    }
+
+    // Mostra amostra e pede confirmação
+    const preview = words.slice(0, 5)
+      .map(w => `・ ${w.kanji}${w.reading ? ' （' + w.reading + '）' : ''} → ${w.pt || '?'}`)
+      .join('\n');
+    const nameGuess = file.name.replace(/\.apkg$/i, '');
+
+    if (!confirm(
+      `📦 Importar ${words.length} palavra(s) do Anki?\n\nAmostra:\n${preview}\n\n` +
+      (skipped ? `${skipped} nota(s) sem palavra ou significado ficarão de fora.\n` : '') +
+      `⚠️ Isso substitui o deck atual.\n` +
+      `O progresso (scores) não é apagado — palavras coincidentes mantêm o histórico.`
+    )) {
+      event.target.value = ''; return;
+    }
+
+    // Importa
+    deck = words;
+    deckName = nameGuess;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ name: deckName, words: deck }));
+    document.getElementById('deckNameInp').value = deckName;
+    document.getElementById('topDeckLabel').textContent = deckName;
+    buildEditRows();
+    goView('study');
+    startStudy();
+    showToast('✓ ' + words.length + ' palavras importadas do Anki!');
+
+  } catch(err) {
+    console.error('apkg import error:', err);
+    const msg = err?.message || '';
+    if (msg.includes('Falha ao carregar')) {
+      showToast('⚠️ Não consegui carregar o leitor de .apkg — abra o app uma vez com internet');
+    } else if (msg.includes('not a database') || msg.includes('magic number') || msg.includes('signature')) {
+      showToast('⚠️ Arquivo corrompido ou formato novo — tente exportar de novo');
+    } else {
+      showToast('⚠️ Erro ao processar .apkg — veja o console para detalhes');
+    }
+  } finally {
+    event.target.value = '';
+    btn.classList.remove('apkg-btn-loading');
+    btnTitle.textContent = 'Importar deck do Anki (.apkg)';
+  }
+}
+
 /* ━━━━━━━━━━━━━━━━━━━━━ NAV ━━━━━━━━━━━━━━━━━━━━━ */
 function goView(v) {
   document.querySelectorAll('.view').forEach(el => el.classList.remove('on'));
   document.getElementById('view'+v.charAt(0).toUpperCase()+v.slice(1)).classList.add('on');
+  // topbar
   ['btnStudy','btnStats','btnEdit'].forEach(b => document.getElementById(b).classList.remove('pri'));
-  const map = { study:'btnStudy', stats:'btnStats', edit:'btnEdit' };
-  if (map[v]) document.getElementById(map[v]).classList.add('pri');
+  const tmap = { study:'btnStudy', stats:'btnStats', edit:'btnEdit' };
+  if (tmap[v]) document.getElementById(tmap[v]).classList.add('pri');
+  // bottom nav mobile
+  ['bnavStudy','bnavStats','bnavEdit'].forEach(b => document.getElementById(b).classList.remove('on'));
+  const bmap = { study:'bnavStudy', stats:'bnavStats', edit:'bnavEdit' };
+  if (bmap[v]) document.getElementById(bmap[v]).classList.add('on');
   if (v==='stats') renderStats();
   if (v==='edit')  buildEditRows();
 }
@@ -997,7 +1287,73 @@ function showToast(msg) {
   toastT = setTimeout(()=>t.classList.remove('show'), 2400);
 }
 
+/* ━━━━━━━━━━━━━━━━━━━━━ PWA ━━━━━━━━━━━━━━━━━━━━━ */
+let deferredInstall = null;
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+// Service worker (só funciona via https:// ou localhost, não via file://)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(console.warn));
+}
+
+// Botão "Instalar" (Android/Chrome/Edge)
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstall = e;
+  document.getElementById('installBtn').style.display = '';
+  document.getElementById('installHint').textContent = '';
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstall = null;
+  document.getElementById('installBtn').style.display = 'none';
+  document.getElementById('installHint').textContent = '✓ App instalado!';
+  showToast('✓ App instalado!');
+});
+async function installApp() {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+  deferredInstall = null;
+  document.getElementById('installBtn').style.display = 'none';
+}
+
+function setupInstallHint() {
+  const h = document.getElementById('installHint');
+  if (isStandalone) { h.textContent = '✓ Você já está usando o app instalado.'; return; }
+  if (isIOS) h.innerHTML = 'No iPhone: toque em <b>Compartilhar</b> (□↑) no Safari → <b>Adicionar à Tela de Início</b>.';
+  else h.innerHTML = 'Se o botão não aparecer: menu ⋮ do Chrome → <b>Instalar app</b> / <b>Adicionar à tela inicial</b>.';
+}
+
+// Pede ao navegador para NÃO apagar os dados do app por falta de espaço
+async function requestPersistence() {
+  const el = document.getElementById('storageHint');
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      const ok = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+      el.textContent = ok
+        ? '🔒 Armazenamento protegido: o navegador não apaga seu progresso automaticamente.'
+        : '⚠️ O navegador pode apagar os dados se faltar espaço — faça backup de vez em quando.';
+    }
+  } catch(e) {}
+}
+
+// Lembrete de backup (a cada 7 dias, se houver progresso)
+function backupReminder() {
+  try {
+    const hasProgress = Object.keys(scores).length > 0;
+    const last = parseInt(localStorage.getItem('tango_last_backup') || '0');
+    if (hasProgress && Date.now() - last > 7*24*3600*1000) {
+      setTimeout(() => showToast('💾 Faz tempo sem backup — Editar → Salvar backup'), 1500);
+    }
+  } catch(e) {}
+}
+
+setupInstallHint();
+requestPersistence();
+
 init();
+backupReminder(); // depois do init, para o progresso já estar carregado
 </script>
 </body>
 </html>
