@@ -2,7 +2,7 @@
    Cache-first para o app; fontes e bibliotecas externas são guardadas na 1ª vez que carregam.
    Só apaga caches 'tango-*': o github.io é compartilhado com outros apps.
    Ao publicar uma versão nova, mude CACHE_VERSION. */
-const CACHE_VERSION = 'tango-v1';
+const CACHE_VERSION = 'tango-v2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',

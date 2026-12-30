@@ -310,6 +310,18 @@ body{background:var(--bg);min-height:100vh;font-family:var(--ui);color:var(--ink
 .backup-hint{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:2px}
 @media(max-width:600px){.backup-row{grid-template-columns:1fr}}
 
+.map-ov{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px}
+.map-box{background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r);width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:18px}
+.map-box h3{font-size:16px;margin-bottom:6px}
+.map-type{border-top:1px solid var(--bd2);padding-top:12px;margin-top:12px}
+.map-type label{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;font-size:12px;color:var(--ink2);margin-bottom:6px}
+.map-type select{width:100%;min-width:0;background:var(--s2);color:var(--ink);border:1px solid var(--bd2);border-radius:10px;padding:9px;font-size:16px;font-family:var(--jp)}
+.map-prev{font-family:var(--jp);font-size:13px;color:var(--ink2);line-height:1.5;margin-top:8px;overflow-wrap:anywhere}
+.map-prev div{padding:5px 0;border-bottom:1px solid var(--bd)}
+.map-prev b{color:var(--ink)} .map-prev i{color:var(--ac);font-style:normal}
+.map-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.map-act button{margin:0;width:100%;padding:13px}
+
 @keyframes popIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 
@@ -1149,24 +1161,116 @@ function stripHtml(html) {
 const RE_JP   = /[\u3040-\u30ff\u3400-\u9fff々]/;
 const RE_KANA = /^[\u3040-\u30ff\uff66-\uff9f\s・。、―〜~ー()（）\/]+$/;
 
-/* Descobre palavra / leitura / significado pelos campos (separados por \x1f) */
-function parseAnkiFields(rawFields) {
-  const fields = rawFields.split('\x1f').map(stripHtml).filter(Boolean);
-  if (!fields.length) return null;
-  // Palavra = 1º campo em japonês (o deck pode ter o português na frente)
-  let wi = fields.findIndex(f => RE_JP.test(f));
-  if (wi < 0) wi = 0;
-  let kanji = fields[wi], reading = '';
-  // Furigana do Anki: " 漢字[かんじ]"
-  if (/\[[\u3040-\u30ff]+\]/.test(kanji)) {
-    reading = kanji.replace(/ ?[^\s\[\]\u3040-\u30ff]+\[([\u3040-\u30ff]+)\]/g, '$1').replace(/ /g, '');
-    kanji   = kanji.replace(/\[[\u3040-\u30ff]+\]/g, '').replace(/ /g, '');
+/* Palavra com furigana do Anki: " 漢字[かんじ]" → { kanji, reading } */
+function splitFurigana(f) {
+  if (!/\[[\u3040-\u30ff]+\]/.test(f)) return { kanji: f, reading: '' };
+  return {
+    reading: f.replace(/ ?[^\s\[\]\u3040-\u30ff]+\[([\u3040-\u30ff]+)\]/g, '$1').replace(/ /g, ''),
+    kanji:   f.replace(/\[[\u3040-\u30ff]+\]/g, '').replace(/ /g, '')
+  };
+}
+
+/* Lê as notas agrupadas por tipo, com os nomes dos campos */
+function readAnkiTypes(db) {
+  const names = {};
+  const q = sql => { const r = db.exec(sql); return r[0] ? r[0].values : []; };
+  if (q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fields'").length) {
+    q('SELECT CAST(ntid AS TEXT), ord, name FROM fields').forEach(([t, o, n]) => { (names[t] = names[t] || [])[o] = n; });
+  } else {
+    const models = JSON.parse(q('SELECT models FROM col')[0][0] || '{}');
+    Object.keys(models).forEach(t => models[t].flds.forEach((f, i) => { (names[t] = names[t] || [])[f.ord ?? i] = f.name; }));
   }
-  const rest = fields.filter((f, i) => i !== wi && f !== kanji);
-  if (!reading) reading = rest.find(f => RE_KANA.test(f)) || (RE_KANA.test(kanji) ? kanji : '');
-  // Significado = 1º campo sem japonês que tenha letras; senão, o que sobrar
-  const pt = rest.find(f => !RE_JP.test(f) && /\p{L}/u.test(f)) || rest.find(f => f !== reading) || '';
-  return { kanji, reading, pt };
+  const types = {};
+  q('SELECT CAST(mid AS TEXT), flds FROM notes').forEach(([t, flds]) => {
+    const ty = types[t] = types[t] || { fields: names[t] || [], rows: [] };
+    ty.rows.push(String(flds).split('\x1f').map(stripHtml));
+  });
+  return Object.values(types).sort((a, b) => b.rows.length - a.rows.length).map(ty => {
+    ty.fields = ty.rows[0].map((_, i) => ty.fields[i] || 'Campo ' + (i + 1));
+    ty.map = guessFields(ty);
+    return ty;
+  });
+}
+
+/* Sugere os campos: primeiro pelo nome, depois pelo conteúdo (o mais curto ganha da frase) */
+function guessFields(ty) {
+  const sample = ty.rows.slice(0, 200);
+  const cols = ty.fields.map((name, i) => {
+    const v = sample.map(r => r[i]).filter(Boolean);
+    const share = fn => v.length ? v.filter(fn).length / v.length : 0;
+    return { i, name, fill: v.length / sample.length,
+      len: v.length ? v.reduce((s, x) => s + x.length, 0) / v.length : 1e9,
+      jp: share(x => RE_JP.test(x)), kana: share(x => RE_KANA.test(x)),
+      txt: share(x => !RE_JP.test(x) && /\p{L}{2}/u.test(x)),
+      sent: /sentence|frase|exempl|example|contex|例|文/i.test(name),
+      junk: /audio|áudio|sound|image|imagem|pictur|foto|origem|source|index|note|nota|tag|freq|pitch|音|画像/i.test(name) };
+  }).filter(c => c.fill > .3);
+  const ok = c => !c.sent && !c.junk;
+  const byName = (re, not) => cols.find(c => ok(c) && re.test(c.name) && !(not && not.test(c.name)));
+  const RM = /signific|meaning|defini|gloss|意味/i, RM2 = /english|ingl[eê]s|portugu|tradu|translat|\b(pt|en)\b|訳/i;
+  const RR = /leitura|reading|kana|yomi|よみ|読/i;
+
+  const m = byName(RM) || byName(RM2);
+  const r = byName(RR, /furigana/i);
+  const free = c => c !== m && c !== r;
+  const w = cols.find(c => ok(c) && free(c) && c.jp > .5 && /palavra|word|vocab|express|単語|言葉|語/i.test(c.name))
+    || cols.filter(c => ok(c) && free(c) && c.jp > .3 && c.kana < .9).sort((a, b) => a.len - b.len)[0]
+    || cols.filter(c => free(c) && c.jp > 0).sort((a, b) => b.jp - a.jp)[0] || cols.find(free) || cols[0];
+  const left = cols.filter(c => c !== w && c !== m);
+  const pt = m || left.filter(c => ok(c) && c.txt > .3).sort((a, b) => a.len - b.len)[0]
+    || left.filter(c => c.txt > .3).sort((a, b) => a.len - b.len)[0] || left.find(c => c !== r);
+  const rd = r || left.find(c => c !== pt && c.kana > .5);
+  return { w: w ? w.i : 0, r: rd ? rd.i : -1, m: pt ? pt.i : -1 };
+}
+
+function rowToWord(row, map) {
+  let front = row[map.w] || '', pt = row[map.m] || '';
+  // Cartas frente/verso com o português na frente
+  if (!RE_JP.test(front) && RE_JP.test(pt)) [front, pt] = [pt, front];
+  const s = splitFurigana(front);
+  const rd = map.r >= 0 ? splitFurigana(row[map.r] || '') : { kanji:'', reading:'' };
+  return { kanji: s.kanji, reading: rd.reading || rd.kanji || s.reading || (RE_KANA.test(s.kanji) ? s.kanji : ''), pt };
+}
+const typeWords = ty => ty.rows.map(r => rowToWord(r, ty.map)).filter(w => w.kanji && w.pt);
+
+/* Janela para conferir/trocar os campos. Resolve com as palavras, ou null se cancelar */
+function chooseFields(types) {
+  return new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'map-ov';
+    ov.innerHTML = `<div class="map-box" role="dialog" aria-modal="true" aria-label="Importar do Anki">
+      <h3>Importar do Anki</h3>
+      <div class="import-hint">Confira se o significado está certo. Se aparecer uma frase, troque o campo.</div>
+      ${types.map((ty, t) => `<div class="map-type">
+        ${types.length > 1 ? `<div class="import-hint" style="margin-bottom:8px">Tipo ${t + 1} · ${ty.rows.length} nota(s)</div>` : ''}
+        ${[['w','Palavra'],['r','Leitura'],['m','Significado']].map(([k, l]) => `<label>${l}
+          <select data-t="${t}" data-k="${k}">${k === 'w' ? '' : '<option value="-1">— nenhum —</option>'}
+          ${ty.fields.map((n, i) => `<option value="${i}" ${ty.map[k] === i ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`).join('')}
+        <div class="map-prev" data-p="${t}"></div></div>`).join('')}
+      <div class="import-hint" style="margin-top:12px">Isso substitui o deck atual. Palavras iguais mantêm o histórico.</div>
+      <div class="map-act"><button class="import-btn" data-a="no">Cancelar</button><button class="save-btn" data-a="ok"></button></div></div>`;
+    const okBtn = ov.querySelector('[data-a=ok]');
+    const cut = s => s.length > 120 ? s.slice(0, 120) + '…' : s;
+    const refresh = () => {
+      let n = 0;
+      types.forEach((ty, t) => {
+        const ws = typeWords(ty); n += ws.length;
+        ov.querySelector(`[data-p="${t}"]`).innerHTML = ws.slice(0, 4).map(w =>
+          `<div><b>${esc(w.kanji)}</b> <i>${esc(w.reading)}</i><br>${esc(cut(w.pt))}</div>`).join('') || 'Nenhuma carta com esses campos.';
+      });
+      okBtn.textContent = `Importar ${n}`;
+      okBtn.disabled = !n;
+    };
+    ov.addEventListener('change', e => { types[e.target.dataset.t].map[e.target.dataset.k] = +e.target.value; refresh(); });
+    ov.addEventListener('click', e => {
+      const a = e.target.dataset.a;
+      if (!a) return;
+      ov.remove();
+      resolve(a === 'ok' ? types.flatMap(typeWords) : null);
+    });
+    refresh();
+    document.body.appendChild(ov);
+  });
 }
 
 async function importApkg(event) {
@@ -1199,40 +1303,13 @@ async function importApkg(event) {
     const SQL = await initSqlJs({ locateFile: () => LIBS.wasm });
 
     const db = new SQL.Database(dbData);
-    const result = db.exec('SELECT flds FROM notes');
+    const types = readAnkiTypes(db);
     db.close();
+    if (!types.length) { showToast('⚠️ Nenhuma nota encontrada no arquivo'); return; }
 
-    const rows = result[0]?.values || [];
-    if (!rows.length) {
-      showToast('⚠️ Nenhuma nota encontrada no arquivo');
-      return;
-    }
-
-    const words = rows
-      .map(r => parseAnkiFields(r[0]))
-      .filter(w => w && w.kanji && w.pt);
-
-    const skipped = rows.length - words.length;
-
-    if (!words.length) {
-      showToast('⚠️ Não foi possível extrair palavras');
-      return;
-    }
-
-    // Mostra amostra e pede confirmação
-    const preview = words.slice(0, 5)
-      .map(w => `・ ${w.kanji}${w.reading ? ' （' + w.reading + '）' : ''} → ${w.pt || '?'}`)
-      .join('\n');
     const nameGuess = file.name.replace(/\.apkg$/i, '');
-
-    if (!confirm(
-      `📦 Importar ${words.length} palavra(s) do Anki?\n\nAmostra:\n${preview}\n\n` +
-      (skipped ? `${skipped} nota(s) sem palavra ou significado ficarão de fora.\n` : '') +
-      `⚠️ Isso substitui o deck atual.\n` +
-      `O progresso (scores) não é apagado — palavras coincidentes mantêm o histórico.`
-    )) {
-      event.target.value = ''; return;
-    }
+    const words = await chooseFields(types);
+    if (!words) return;
 
     // Importa
     deck = words;
